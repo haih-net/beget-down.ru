@@ -3,7 +3,7 @@ import type * as React from 'react'
 import { Link } from 'react-router'
 import type { PageSection } from '../../components/SectionNavigation'
 import { useSectionNavigation } from '../../components/SectionNavigation/useSectionNavigation'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from '../../components/AppContext'
 
 export const ServiceLayout: React.FC<
   React.PropsWithChildren<{ sections: readonly PageSection[] }>
@@ -12,6 +12,7 @@ export const ServiceLayout: React.FC<
     sections,
     label: 'На странице услуги',
   })
+
   return (
     <>
       {navigation}

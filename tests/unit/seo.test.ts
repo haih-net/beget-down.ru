@@ -37,6 +37,7 @@ describe('serializeJsonLd', () => {
       '@type': 'WebPage',
       name,
     }
+
     const serialized: string = serializeJsonLd(data)
     expect(serialized).not.toContain('<')
     expect(JSON.parse(serialized)).toEqual(data)
@@ -57,6 +58,7 @@ describe('Разметка предложений услуг', () => {
       currency: 'RUB',
       terms: 'За весь проект, стоимость обсуждается индивидуально',
     })
+
     const service = nodes.find((node) => node['@type'] === 'Service')
     const offer = nodes.find((node) => node['@type'] === 'Offer')
     if (!service || !offer) {
@@ -79,11 +81,13 @@ describe('Разметка предложений услуг', () => {
       pageType: 'ContactPage' as const,
       contact: { url: 'https://t.me/Fi1osof', name: 'Telegram' },
     }
+
     const tags = createSeoMeta(options)
     const descriptor = tags.find((tag) => 'script:ld+json' in tag)
     const graph = (descriptor as { 'script:ld+json': SchemaGraph })[
       'script:ld+json'
     ]['@graph']
+
     const person = graph.find((node) => node['@type'] === 'Person')
     if (!person) {
       throw new Error('Нет автора в графе')

@@ -1,3 +1,7 @@
+import { verifyToken } from '../schema/types/User/helpers/auth'
+import { requireDialogue } from './testing/requireDialogue'
+import { createToken } from '../schema/types/User/helpers/auth'
+import type { UserRecord } from '../schema/types/User/interfaces'
 import { errorReporter } from '../errorLogging'
 import { createRequire } from 'node:module'
 import { schema } from '../schema'
@@ -6,7 +10,7 @@ import { createServer, type Server } from 'node:http'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setupChat } from './index'
 import { ChatStorage } from './storage'
-import { createDatabase } from '../database'
+import { createDatabase, migrateDatabase } from '../database'
 import type { Knex } from 'knex'
 import { readCompletionStream } from '../../app/Custom/components/Chat/lib/completionStream'
 
@@ -30,6 +34,7 @@ const listen = async (app: ReturnType<typeof express>): Promise<string> => {
   }
   return `http://127.0.0.1:${address.port}`
 }
+
 afterEach(async () => {
   vi.unstubAllEnvs()
   await Promise.all(
@@ -48,12 +53,14 @@ const configure = async (): Promise<string> => {
   vi.stubEnv('CHAT_MODEL', 'test-model')
   const app = express()
   const database = createDatabase()
+  await migrateDatabase(database)
   databases.push(database)
   storage = new ChatStorage(database)
-  token = await storage.issue()
+  token = await createToken(null, storage.database)
   setupChat({ app, storage })
   return listen(app)
 }
+
 it('передаёт историю и настройки, доставляет первый фрагмент до окончания ответа', async () => {
   const provider = express()
   provider.use(express.json())
@@ -79,18 +86,20 @@ it('передаёт историю и настройки, доставляет 
     { role: 'assistant', content: 'Ответ' },
     { role: 'user', content: 'Продолжи' },
   ]
+
   await storage.save(
-    token.split('.')[0],
+    await requireDialogue(storage, token),
     messages.slice(0, -1) as import('./storage').Message[],
   )
   const response = await fetch(`${base}/api/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'dialog-token': token,
+      'access-token': token,
     },
     body: JSON.stringify({ message: 'Продолжи' }),
   })
+
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toContain('no-store')
   if (!response.body) {
@@ -110,7 +119,7 @@ it('передаёт историю и настройки, доставляет 
   finish()
   expect((await stream.next()).value).toBe(' второй')
   expect((await stream.next()).done).toBe(true)
-  const saved = await storage.read(token.split('.')[0])
+  const saved = await storage.read(await requireDialogue(storage, token))
   expect(saved[2]).toMatchObject({
     id: expect.any(String),
     createdAt: expect.any(String),
@@ -140,7 +149,7 @@ it('отклоняет клиентскую системную инструкц�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify(
         role === 'system'
@@ -148,6 +157,7 @@ it('отклоняет клиентскую системную инструкц�
           : { message: 'Текст' },
       ),
     })
+
   expect((await post('system')).status).toBe(400)
   vi.stubEnv('CHAT_API_KEY', '')
   expect((await post('user')).status).toBe(503)
@@ -160,10 +170,12 @@ it.each([true, false])(
     const closed = new Promise<void>((resolve) => {
       disconnected = resolve
     })
+
     let started!: () => void
     const ready = new Promise<void>((resolve) => {
       started = resolve
     })
+
     provider.post('/chat/completions', (_req, res) => {
       res.setHeader('Content-Type', 'text/event-stream')
       res.write('data: {"choices":[{"delta":{"content":"Начало"}}]}\n\n')
@@ -177,11 +189,12 @@ it.each([true, false])(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify({ message: 'Вопрос', stream }),
       signal: controller.signal,
     })
+
     const settled = pending
       .then(async (response) => {
         if (stream) {
@@ -198,6 +211,7 @@ it.each([true, false])(
         }
         expect(error).toBe(controller.signal.reason)
       })
+
     await ready
     if (!stream) {
       controller.abort()
@@ -209,31 +223,32 @@ it.each([true, false])(
         (await storage.listMessages()).map(({ status }) => status),
       )
       .toEqual(['success', 'error'])
-    const saved = await storage.read(token.split('.')[0])
+    const saved = await storage.read(await requireDialogue(storage, token))
     expect(JSON.parse(saved[1].content).abortReason).toBe('disconnect')
   },
 )
 
 it('выдаёт токен и отклоняет отсутствующую или поддельную подпись', async () => {
   const base = await configure()
-  const data = { token: await storage.issue() }
-  expect(
-    await new ChatStorage(storage.database).verify(`Bearer ${data.token}`),
-  ).toBe(data.token.split('.')[0])
+  const data = { token: await createToken(null, storage.database) }
+  expect(await verifyToken(data.token, storage.database)).toMatchObject({
+    userId: null,
+  })
   for (const dialogToken of ['', '   ', `${data.token.slice(0, -1)}x`]) {
     const response = await fetch(`${base}/api/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': dialogToken,
+        'access-token': dialogToken,
       },
       body: JSON.stringify({ message: 'Вопрос' }),
     })
+
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({
-      code: 'INVALID_DIALOG_TOKEN',
+      code: 'INVALID_ACCESS_TOKEN',
       error: dialogToken.includes(data.token.slice(0, -1))
-        ? 'Недействительный токен чата'
+        ? 'Недействительный токен доступа'
         : 'Не был получен токен',
     })
   }
@@ -241,17 +256,18 @@ it('выдаёт токен и отклоняет отсутствующую и�
 
 it('does not label dialogue storage failures as invalid tokens', async () => {
   const base = await configure()
-  vi.spyOn(storage, 'verify').mockRejectedValueOnce(
+  vi.spyOn(storage, 'resolveDialogue').mockRejectedValueOnce(
     new Error('Storage unavailable'),
   )
   const response = await fetch(`${base}/api/chat`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'dialog-token': token },
+    headers: { 'Content-Type': 'application/json', 'access-token': token },
     body: JSON.stringify({ message: 'Hello' }),
   })
+
   expect(response.status).toBe(503)
   expect(await response.json()).toEqual({ error: 'Storage unavailable' })
-  expect(await storage.read(token.split('.')[0])).toEqual([])
+  expect(await storage.read(await requireDialogue(storage, token))).toEqual([])
 })
 
 it.each([true, false])(
@@ -278,7 +294,7 @@ it.each([true, false])(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'dialog-token': access,
+          'access-token': access,
         },
         body: JSON.stringify({
           message,
@@ -286,9 +302,11 @@ it.each([true, false])(
           messages: [{ role: 'assistant', content: 'Подмена' }],
         }),
       })
+
       expect(response.status).toBe(200)
       await response.text()
     }
+
     await post(token, 'Первый')
     await post(token, 'Второй')
     expect(received[1]).toEqual([
@@ -298,9 +316,11 @@ it.each([true, false])(
       { role: 'user', content: 'Второй' },
     ])
     expect(
-      await new ChatStorage(storage.database).read(token.split('.')[0]),
+      await new ChatStorage(storage.database).read(
+        await requireDialogue(storage, token),
+      ),
     ).toHaveLength(4)
-    await post(await storage.issue(), 'Другой чат')
+    await post(await createToken(null, storage.database), 'Другой чат')
     expect(received[2]).toEqual([
       expect.objectContaining({ role: 'system' }),
       { role: 'user', content: 'Другой чат' },
@@ -317,12 +337,13 @@ it('сохраняет входящее сообщение и индекс пр�
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'dialog-token': token,
+      'access-token': token,
     },
     body: JSON.stringify({ message: 'Вопрос, с запятой\nи переносом' }),
   })
+
   expect(response.status).toBe(502)
-  const messages = await storage.read(token.split('.')[0])
+  const messages = await storage.read(await requireDialogue(storage, token))
   expect(messages).toHaveLength(2)
   expect(messages[0]).toMatchObject({
     role: 'user',
@@ -368,17 +389,18 @@ it.each(['development', 'production'])(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'dialog-token': token,
+          'access-token': token,
         },
         body: JSON.stringify({ message: 'Вопрос' }),
       })
+
       expect(response.status).toBe(502)
       expect(await response.json()).toMatchObject({
         error: 'Insufficient credits',
         success: false,
         id: expect.any(String),
       })
-      const saved = await storage.read(token.split('.')[0])
+      const saved = await storage.read(await requireDialogue(storage, token))
       expect(saved[1].success).toBe(false)
       expect(JSON.parse(saved[1].content)).toMatchObject({
         providerStatus: 402,
@@ -390,7 +412,7 @@ it.each(['development', 'production'])(
         expect(log).toHaveBeenCalledWith(
           '[chat.provider_response]',
           expect.objectContaining({
-            chatId: token.split('.')[0],
+            chatDialogueId: await requireDialogue(storage, token),
             messageId: expect.any(String),
             status: 402,
             providerRequestId: 'provider-request-test',
@@ -425,21 +447,23 @@ it('пишет исходную ошибку хранилища со стеко�
   const log = vi
     .spyOn(errorReporter, 'error')
     .mockImplementationOnce(() => undefined)
+
   try {
     const response = await fetch(`${base}/api/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify({ message: 'Вопрос' }),
     })
+
     expect(response.status).toBe(502)
     expect(log).toHaveBeenCalledExactlyOnceWith(
       '[chat.request]',
       expect.objectContaining({
         stage: 'save_user_message',
-        chatId: token.split('.')[0],
+        chatDialogueId: await requireDialogue(storage, token),
         messageId: expect.any(String),
       }),
       failure,
@@ -464,20 +488,28 @@ it.each(['ChatDialogue', 'ChatMessage'])(
     })
     vi.stubEnv('CHAT_API_BASE_URL', await listen(provider))
     const base = await configure()
-    const chatId = token.split('.')[0]
-    await storage.database(missing).where({ chatId }).delete()
-    expect(await storage.verify(`Bearer ${token}`)).toBe(chatId)
+    const chatDialogueId = await requireDialogue(storage, token)
+    await storage
+      .database(missing)
+      .where(
+        missing === 'ChatDialogue'
+          ? { id: chatDialogueId }
+          : { chatDialogueId },
+      )
+      .delete()
+    const restoredDialogueId = await requireDialogue(storage, token)
     const response = await fetch(`${base}/api/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify({ message: 'Продолжим' }),
     })
+
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('[DONE]')
-    expect(await storage.read(chatId)).toMatchObject([
+    expect(await storage.read(restoredDialogueId)).toMatchObject([
       { role: 'user', content: 'Продолжим' },
       { role: 'assistant', content: 'Ответ' },
     ])
@@ -487,20 +519,23 @@ it.each(['ChatDialogue', 'ChatMessage'])(
 
 it('одновременное восстановление не перезаписывает историю', async () => {
   await configure()
-  const chatId = token.split('.')[0]
-  await storage.database('ChatDialogue').where({ chatId }).delete()
+  const chatDialogueId = await requireDialogue(storage, token)
+  await storage.database('ChatDialogue').where({ id: chatDialogueId }).delete()
   const results = await Promise.all(
-    Array.from({ length: 8 }, () => storage.read(chatId)),
+    Array.from({ length: 8 }, () => storage.read(chatDialogueId)),
   )
+
   expect(results).toEqual(Array.from({ length: 8 }, () => []))
-  await storage.append(chatId, {
+  await storage.append(chatDialogueId, {
     id: 'preserved',
     createdAt: new Date().toISOString(),
     role: 'user',
     content: 'Сохранить',
   })
-  await Promise.all(Array.from({ length: 8 }, () => storage.read(chatId)))
-  expect(await storage.read(chatId)).toMatchObject([
+  await Promise.all(
+    Array.from({ length: 8 }, () => storage.read(chatDialogueId)),
+  )
+  expect(await storage.read(chatDialogueId)).toMatchObject([
     { id: 'preserved', content: 'Сохранить' },
   ])
 })
@@ -532,6 +567,7 @@ it.each([
           query: 'query Search($term: String!) { search(term: $term) }',
           variables: { term: 'Example product' },
         })
+
         if (!stream) {
           res.json({
             id: 'tool-round',
@@ -600,9 +636,10 @@ it.each([
     vi.stubEnv('CHAT_MODEL', 'test-model')
     const app = express()
     const database = createDatabase()
+    await migrateDatabase(database)
     databases.push(database)
     storage = new ChatStorage(database)
-    token = await storage.issue()
+    token = await createToken(null, storage.database)
     setupChat({ app, storage })
     let apiCalls = 0
     app.post('/api', express.json(), (req, res) => {
@@ -617,11 +654,12 @@ it.each([
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
         Cookie: 'session=admin',
       },
       body: JSON.stringify({ message: 'Найди товар Example product', stream }),
     })
+
     const output = await response.text()
     if (explanations === 'false') {
       expect(output).not.toContain('Проверю')
@@ -635,7 +673,8 @@ it.each([
     if (stream) {
       expect(output).toContain(
         JSON.stringify({
-          id: (await storage.read(token.split('.')[0])).at(-1)?.id,
+          id: (await storage.read(await requireDialogue(storage, token))).at(-1)
+            ?.id,
           usage: {
             prompt_tokens: 300,
             prompt_tokens_details: { cached_tokens: 120 },
@@ -658,7 +697,7 @@ it.each([
     }
     expect(apiCalls).toBe(1)
     expect(
-      (await storage.read(token.split('.')[0])).find(
+      (await storage.read(await requireDialogue(storage, token))).find(
         ({ role }) => role === 'tool_call',
       )?.content,
     ).toContain('Проверю доступные данные.')
@@ -667,9 +706,10 @@ it.each([
       cachedTokens: 120,
       outputTokens: 30,
     }
-    expect((await storage.read(token.split('.')[0])).at(-1)?.usage).toEqual(
-      expectedUsage,
-    )
+
+    expect(
+      (await storage.read(await requireDialogue(storage, token))).at(-1)?.usage,
+    ).toEqual(expectedUsage)
     expect((await storage.listMessages()).at(-1)?.usage).toEqual(expectedUsage)
     expect((await storage.listMessages()).at(-1)).toMatchObject({
       role: 'assistant',
@@ -677,7 +717,9 @@ it.each([
       usage: expectedUsage,
     })
     expect(
-      (await storage.read(token.split('.')[0])).map(({ role }) => role),
+      (await storage.read(await requireDialogue(storage, token))).map(
+        ({ role }) => role,
+      ),
     ).toEqual(['user', 'tool_call', 'tool', 'assistant'])
     expect((await storage.listMessages()).map(({ role }) => role)).toEqual([
       'user',
@@ -691,7 +733,7 @@ const postMessage = (base: string, message = 'Test error'): Promise<Response> =>
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'dialog-token': token,
+      'access-token': token,
     },
     body: JSON.stringify({ message }),
   })
@@ -702,7 +744,7 @@ it('logs the incoming message and a failed answer when configuration is missing'
   const response = await postMessage(base)
   const body = await response.json()
   expect(response.status).toBe(503)
-  const saved = await storage.read(token.split('.')[0])
+  const saved = await storage.read(await requireDialogue(storage, token))
   expect(saved).toMatchObject([
     { role: 'user', success: true },
     { role: 'assistant', success: false, id: body.id, replyToId: saved[0].id },
@@ -737,7 +779,7 @@ it.each(['broken-stream', 'stream-error', 'connection-error', 'rate-limit'])(
     const response = await postMessage(base)
     const body = await response.text()
     expect(body).toContain('"success":false')
-    const saved = await storage.read(token.split('.')[0])
+    const saved = await storage.read(await requireDialogue(storage, token))
     expect(saved).toHaveLength(2)
     expect(saved[1]).toMatchObject({
       role: 'assistant',
@@ -772,7 +814,7 @@ it('logs a concurrent rejected message without overwriting the active conversati
   await second.text()
   finish()
   await first.text()
-  const saved = await storage.read(token.split('.')[0])
+  const saved = await storage.read(await requireDialogue(storage, token))
   expect(saved).toHaveLength(4)
   expect(
     saved.filter(({ role }) => role === 'user').map(({ content }) => content),
@@ -806,10 +848,11 @@ it('records timeout as an unsuccessful answer', async () => {
         delay === 120000 ? 40 : delay,
         ...args,
       )) as typeof setTimeout)
+
   try {
     const response = await postMessage(base)
     expect(await response.text()).toContain('"success":false')
-    const saved = await storage.read(token.split('.')[0])
+    const saved = await storage.read(await requireDialogue(storage, token))
     expect(saved[1].success).toBe(false)
     expect(JSON.parse(saved[1].content).abortReason).toBe('timeout')
   } finally {
@@ -819,7 +862,7 @@ it('records timeout as an unsuccessful answer', async () => {
 
 it('preserves an unknown success status in the database', async () => {
   await configure()
-  await storage.append(token.split('.')[0], {
+  await storage.append(await requireDialogue(storage, token), {
     id: 'legacy',
     role: 'assistant',
     content: 'Legacy answer',
@@ -835,6 +878,7 @@ it('preserves the current page URL with the user message', async () => {
   provider.use(express.json())
   const pageUrl =
     'http://localhost:3111/products/example?tab=details#description'
+
   provider.post('/chat/completions', (req, res) => {
     expect(req.body.messages.at(-1).content).toContain(pageUrl)
     res.setHeader('Content-Type', 'text/event-stream')
@@ -848,13 +892,16 @@ it('preserves the current page URL with the user message', async () => {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'dialog-token': token,
+      'access-token': token,
       'X-Chat-Page-Url': pageUrl,
     },
     body: JSON.stringify({ message: 'Help me find a product' }),
   })
+
   expect(await response.text()).toContain('[DONE]')
-  expect((await storage.read(token.split('.')[0]))[0].pageUrl).toBe(pageUrl)
+  expect(
+    (await storage.read(await requireDialogue(storage, token)))[0].pageUrl,
+  ).toBe(pageUrl)
 })
 
 it.each([true, false])(
@@ -870,6 +917,7 @@ it.each([true, false])(
         prompt_tokens_details: { cached_tokens: 0 },
         completion_tokens: 7,
       }
+
       const chunk = `data: ${JSON.stringify({ choices: [], usage })}\n\n`
       res.end(chunk + chunk + (completed ? 'data: [DONE]\n\n' : ''))
     })
@@ -882,7 +930,8 @@ it.each([true, false])(
       cachedTokens: 0,
       outputTokens: 7 * attempts,
     }
-    const saved = await storage.read(token.split('.')[0])
+
+    const saved = await storage.read(await requireDialogue(storage, token))
     expect(saved[1]).toMatchObject({ success: completed, usage: expectedUsage })
     expect((await storage.listMessages())[1].usage).toEqual(expectedUsage)
   },
@@ -899,7 +948,9 @@ it('не подменяет отсутствующие счётчики нуля
   vi.stubEnv('CHAT_API_BASE_URL', await listen(provider))
   const base = await configure()
   await (await postMessage(base)).text()
-  expect((await storage.read(token.split('.')[0]))[1].usage).toEqual({
+  expect(
+    (await storage.read(await requireDialogue(storage, token)))[1].usage,
+  ).toEqual({
     inputTokens: 12,
     outputTokens: 3,
   })
@@ -922,13 +973,16 @@ it.each([true, false])(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify({ message: 'Вопрос', stream }),
     })
+
     expect(response.status).toBe(429)
     expect(await response.json()).toMatchObject({ success: false })
-    expect((await storage.read(token.split('.')[0]))[1].success).toBe(false)
+    expect(
+      (await storage.read(await requireDialogue(storage, token)))[1].success,
+    ).toBe(false)
   },
 )
 
@@ -945,13 +999,14 @@ it.each(['{', '{"choices":[]}', '{"error":{"message":"Ошибка"}}'])(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'dialog-token': token,
+        'access-token': token,
       },
       body: JSON.stringify({ message: 'Вопрос', stream: false }),
     })
+
     expect(response.status).toBe(502)
     expect(await response.json()).toMatchObject({ success: false })
-    const saved = await storage.read(token.split('.')[0])
+    const saved = await storage.read(await requireDialogue(storage, token))
     expect(saved[1].success).toBe(false)
     expect(JSON.parse(saved[1].content).responseBody).toBe(body)
   },
@@ -963,12 +1018,13 @@ it('отклоняет неboolean режим до записи истории',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'dialog-token': token,
+      'access-token': token,
     },
     body: JSON.stringify({ message: 'Вопрос', stream: 'false' }),
   })
+
   expect(response.status).toBe(400)
-  expect(await storage.read(token.split('.')[0])).toEqual([])
+  expect(await storage.read(await requireDialogue(storage, token))).toEqual([])
 })
 
 it.each(['', '   ', 'invalid-token'])(
@@ -978,6 +1034,7 @@ it.each(['', '   ', 'invalid-token'])(
     const { graphql } = createRequire(import.meta.url)(
       'graphql',
     ) as typeof import('graphql')
+
     const result = await graphql({
       schema,
       source:
@@ -991,9 +1048,59 @@ it.each(['', '   ', 'invalid-token'])(
         },
       },
     })
+
     expect(result.data).toBeNull()
     expect(result.errors?.[0].message).toBe(
-      token.trim() ? 'Недействительный токен чата' : 'Не был получен токен',
+      token.trim() ? 'Недействительный токен доступа' : 'Не был получен токен',
     )
   },
 )
+
+it('привязывает диалог после входа и записывает пользователя только в новые сообщения', async () => {
+  const provider = express()
+  provider.post('/chat/completions', (_req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream')
+    res.end(
+      'data: {"choices":[{"delta":{"content":"Ответ"}}]}\n\ndata: [DONE]\n\n',
+    )
+  })
+  vi.stubEnv('CHAT_API_BASE_URL', await listen(provider))
+  vi.stubEnv('JWT_SECRET', 'chat-user-test')
+  const base = await configure()
+  const [user] = await storage
+    .database<UserRecord>('User')
+    .insert({ id: 'visitor' })
+    .returning('*')
+
+  const userToken = await createToken(user, storage.database)
+  for (const authorization of [undefined, `Bearer ${userToken}`]) {
+    const response = await fetch(`${base}/api/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'access-token': token,
+        ...(authorization ? { Authorization: authorization } : {}),
+      },
+      body: JSON.stringify({ message: 'Привет' }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('[DONE]')
+  }
+  const id = await storage.resolveDialogue(token)
+  expect(
+    await storage.database('ChatDialogue').where({ id }).first('userId'),
+  ).toEqual({ userId: 'visitor' })
+  expect(
+    await storage
+      .database('ChatMessage')
+      .where({ chatDialogueId: id })
+      .orderBy('sequence')
+      .select('userId'),
+  ).toEqual([
+    { userId: null },
+    { userId: null },
+    { userId: 'visitor' },
+    { userId: 'visitor' },
+  ])
+})

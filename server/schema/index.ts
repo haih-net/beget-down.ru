@@ -5,6 +5,7 @@ import './types/Custom/DomainDiagnostics/resolvers/queries'
 import './types/Custom/BlogPost/resolvers/queries'
 
 import './types/User'
+import './types/CallRoom'
 import './types/EthAccount'
 import './types/KBConcept'
 import './types/files'

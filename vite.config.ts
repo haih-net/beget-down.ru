@@ -49,6 +49,16 @@ export default defineConfig(({ mode }) => {
       serveShared(),
     ],
     server: {
+      watch: {
+        ignored: [
+          resolve(import.meta.dirname, 'server/database/data/**'),
+          resolve(import.meta.dirname, 'build/**'),
+          resolve(import.meta.dirname, 'shared/**'),
+          resolve(import.meta.dirname, 'storage/**'),
+          resolve(import.meta.dirname, 'uploads/**'),
+          resolve(import.meta.dirname, 'docker/**'),
+        ],
+      },
       fs: {
         deny: [
           '.env',
@@ -56,6 +66,9 @@ export default defineConfig(({ mode }) => {
           '*.{crt,pem}',
           '**/.git/**',
           '**/storage/**',
+          '**/docker/codex/home/**',
+          '**/docker/codex/bin/**',
+          '**/docker/traefik/certs/**',
           '**/server/database/data/**',
         ],
       },

@@ -13,6 +13,7 @@ const probe = builder.objectRef<Probe>('DomainProbe').implement({
     detail: t.exposeString('detail', { nullable: false }),
   }),
 })
+
 const diagnostics = builder.objectRef<Snapshot>('DomainDiagnostics').implement({
   fields: (t) => ({
     domain: t.exposeString('domain', { nullable: false }),
@@ -24,6 +25,7 @@ const diagnostics = builder.objectRef<Snapshot>('DomainDiagnostics').implement({
     }),
   }),
 })
+
 builder.queryField('domainDiagnostics', (t) =>
   t.field({
     type: diagnostics,

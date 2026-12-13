@@ -38,6 +38,7 @@ it('reads the same full content through tools and the where-based GraphQL resolv
     variableValues: { where: { ids } },
     contextValue: { currentUser: null, req: {} },
   })
+
   expect(result.errors).toBeUndefined()
   expect(result.data?.blogPosts).toEqual(
     details.map(({ id, content, date, historical, url }) => ({
@@ -50,9 +51,10 @@ it('reads the same full content through tools and the where-based GraphQL resolv
   )
   const context = createToolContext({
     storage: new MemoryStorage(),
-    chatId: 'blog-test',
+    chatDialogueId: 'blog-test',
     signal: new AbortController().signal,
   })
+
   const run = (name: string, args: object) =>
     prepareTool({
       id: name,
@@ -62,6 +64,7 @@ it('reads the same full content through tools and the where-based GraphQL resolv
         arguments: JSON.stringify({ reasoning: 'Читаю блог', ...args }),
       },
     }).execute(context)
+
   expect(JSON.parse(await run('read_blog_posts', { ids }))).toEqual(details)
   expect(JSON.parse(await run('list_blog_posts', {}))).toEqual(
     posts.map(({ id, title, description }) => ({ id, title, description })),

@@ -31,6 +31,7 @@ export const useSectionNavigation = ({
     (): void => setExpanded((value) => !value),
     [],
   )
+
   const closeOnEscape = useCallback(
     (event: React.KeyboardEvent<HTMLElement>): void => {
       if (event.key === 'Escape') {
@@ -40,6 +41,7 @@ export const useSectionNavigation = ({
     },
     [],
   )
+
   const navigateToSection = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>): void => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -74,6 +76,7 @@ export const useSectionNavigation = ({
         closeNavigation()
       }
     }
+
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [expanded, closeNavigation])
@@ -96,10 +99,12 @@ export const useSectionNavigation = ({
       setActive(current)
       const scrollable =
         document.documentElement.scrollHeight - window.innerHeight
+
       const progress = Math.max(
         0,
         Math.min(1, window.scrollY / Math.max(1, scrollable)),
       )
+
       navigationRef.current?.style.setProperty(
         '--reading-progress',
         `${progress * 100}%`,
@@ -109,11 +114,13 @@ export const useSectionNavigation = ({
         `${reducedMotion.matches ? 0 : -progress * 22}px`,
       )
     }
+
     const schedule = (): void => {
       if (!frame) {
         frame = window.requestAnimationFrame(update)
       }
     }
+
     update()
     setInteractive(true)
     window.addEventListener('scroll', schedule, { passive: true })

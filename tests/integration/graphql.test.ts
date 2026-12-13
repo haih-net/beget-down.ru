@@ -9,7 +9,7 @@ import {
   graphqlObservability,
   startMetricsServer,
 } from '../../server/observability'
-import { db } from '../../server/database'
+import { getDatabase } from '../../server/database'
 import type { Context } from '../../server/schema/builder'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -19,6 +19,8 @@ test('GraphQL execution errors with HTTP 200 are recorded as server failures', a
 }) => {
   vi.stubEnv('METRICS_PORT', '0')
   vi.stubEnv('METRICS_HOST', '127.0.0.1')
+  const db = getDatabase()
+
   const metrics: Server | null = startMetricsServer()
   assert.ok(metrics)
   onTestFinished(
@@ -36,6 +38,7 @@ test('GraphQL execution errors with HTTP 200 are recorded as server failures', a
     },
     plugins: [graphqlObservability],
   })
+
   await api.start()
   onTestFinished(() => api.stop())
   const app: Express = express()
@@ -64,10 +67,12 @@ test('GraphQL execution errors with HTTP 200 are recorded as server failures', a
       body: JSON.stringify({ query: '{ fail }' }),
     },
   )
+
   assert.equal(response.status, 200)
   assert.match(await response.text(), /Fixture failure/)
   const text: string = await (
     await fetch(`http://127.0.0.1:${metricsAddress.port}/metrics`)
   ).text()
+
   assert.match(text, /haih_graphql_errors_total\{kind="server"\} 1/)
 })

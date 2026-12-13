@@ -5,19 +5,19 @@ import {
   UserPageViewStyled,
   UserPageActionsStyled,
   UserPageViewToolbarStyled,
-  UserPageViewAvatarStyled,
   UserPageViewInfoStyled,
 } from './styles'
+import { ManagedUserForm } from './ManagedUserForm'
 import { UserEditForm } from './Form'
 import { Button } from 'app/Custom/components/Button'
-import { useAppContext } from 'app/Custom/hooks/useAppContext'
+import { useAppContext } from 'app/Custom/components/AppContext'
 import { Markdown } from 'app/Custom/components/Markdown'
 import { FormattedDate } from 'app/Custom/components/FormattedDate'
 import { CurrentUserData } from './CurrentUserData'
 import { SendTransfer } from './SendTransfer'
 import { StatusToggler } from './StatusToggler'
 import { GetReferrerToken } from './GetReferrerToken'
-import { getResizedImagePath } from 'app/Custom/helpers/getResizedImagePath'
+import { UserAvatar } from 'app/Custom/components/UserAvatar'
 
 export const UserPageView: React.FC<{
   user: UserFragment | MeUserFragment
@@ -36,16 +36,7 @@ export const UserPageView: React.FC<{
         </Link>
       )}
       <UserPageViewToolbarStyled>
-        {user.image ? (
-          <UserPageViewAvatarStyled
-            alt={name}
-            src={getResizedImagePath({ path: user.image, size: 'avatar' })}
-          />
-        ) : (
-          <span className="profile-avatar" aria-hidden="true">
-            {name.slice(0, 1).toUpperCase()}
-          </span>
-        )}
+        <UserAvatar user={user} size={72} />
         <div className="profile-heading">
           <h1>{name}</h1>
           <StatusToggler user={user} />
@@ -54,16 +45,20 @@ export const UserPageView: React.FC<{
             <FormattedDate value={user.createdAt} />
           </p>
         </div>
-        {isCurrentUser && !isEditing && (
+        {(isCurrentUser || currentUser?.sudo) && !isEditing && (
           <UserPageActionsStyled>
             <Button onClick={handleEditClick}>Редактировать профиль</Button>
           </UserPageActionsStyled>
         )}
       </UserPageViewToolbarStyled>
-      {isEditing && isCurrentUser ? (
+      {isEditing && (isCurrentUser || currentUser?.sudo) ? (
         <UserPageViewInfoStyled>
           <h2>Редактирование профиля</h2>
-          <UserEditForm user={user} closeForm={handleCloseForm} />
+          {isCurrentUser ? (
+            <UserEditForm user={user} closeForm={handleCloseForm} />
+          ) : (
+            <ManagedUserForm user={user} closeForm={handleCloseForm} />
+          )}
         </UserPageViewInfoStyled>
       ) : (
         <UserPageViewInfoStyled>

@@ -5,6 +5,8 @@ export default {
   ssr: true,
   prerender: [
     '/',
+    '/docs',
+    '/docs/video-calls',
     '/about',
     '/prices',
     '/contacts',

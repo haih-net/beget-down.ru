@@ -1,8 +1,7 @@
 import { posts } from '../../app/Custom/pages/Blog'
-import { site, canonicalUrl } from '../../app/components/seo/site'
 import { services } from '../../app/Custom/pages/Services/catalog'
 import type { Express, Request, Response } from 'express'
-import { db } from '../database'
+import { getDatabase } from '../database'
 
 interface SitemapItem {
   uri: string
@@ -18,18 +17,19 @@ function escapeXml(value: string): string {
       '"': '&quot;',
       "'": '&apos;',
     }
+
     return entities[character]
   })
 }
 
-function generateUrls(items: SitemapItem[]): string {
+function generateUrls(items: SitemapItem[], origin: string): string {
   const urls = new Map<string, SitemapItem>()
   for (const item of items) {
-    const url = URL.parse(item.uri, site.origin)
-    if (url?.origin !== site.origin) {
+    const url = new URL(item.uri, `${origin}/`)
+    if (url.origin !== origin || /^\/(calls|docs)(?:\/|$)/.test(url.pathname)) {
       continue
     }
-    urls.set(canonicalUrl(url.href), item)
+    urls.set(url.href, item)
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -37,12 +37,15 @@ ${Array.from(urls, ([url, item]) => {
   const lastmod = item.updatedAt
     ? `<lastmod>${new Date(item.updatedAt).toISOString()}</lastmod>`
     : ''
-  return `  <url><loc>${escapeXml(url)}</loc>${lastmod}</url>`
+
+  return `  <url><loc>${escapeXml(url)}</loc>${lastmod}<priority>0.9</priority></url>`
 }).join('\n')}
 </urlset>`
 }
 
-async function generateSitemap(_req: Request, res: Response): Promise<void> {
+async function generateSitemap(req: Request, res: Response): Promise<void> {
+  const origin = `${req.protocol}://${req.get('host')}`
+  const db = getDatabase()
   const concepts = await db('KBConcept')
     .select<SitemapItem[]>(
       db.raw(`COALESCE(NULLIF("uri", ''),
@@ -52,17 +55,22 @@ async function generateSitemap(_req: Request, res: Response): Promise<void> {
     )
     .whereNot('visibility', 'unpublished')
     .orderBy('updatedAt', 'desc')
-  const xml = generateUrls([
-    { uri: '/' },
-    { uri: '/about' },
-    { uri: '/prices' },
-    { uri: '/contacts' },
-    { uri: '/blog' },
-    ...posts.map((post) => ({ uri: post.path })),
-    { uri: '/services' },
-    ...services.map((service) => ({ uri: '/services/' + service.slug })),
-    ...concepts,
-  ])
+
+  const xml = generateUrls(
+    [
+      { uri: '/' },
+      { uri: '/about' },
+      { uri: '/prices' },
+      { uri: '/contacts' },
+      { uri: '/blog' },
+      ...posts.map((post) => ({ uri: post.path })),
+      { uri: '/services' },
+      ...services.map((service) => ({ uri: '/services/' + service.slug })),
+      ...concepts,
+    ],
+    origin,
+  )
+
   res.set('Cache-Control', 'no-store').type('application/xml').send(xml)
 }
 

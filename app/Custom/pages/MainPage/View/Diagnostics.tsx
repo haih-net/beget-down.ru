@@ -2,7 +2,7 @@ import { useState, useCallback, useRef } from 'react'
 import type * as React from 'react'
 import {
   useDomainDiagnosticsQuery,
-  useCreateFeedbackTokenMutation,
+  useCreateAccessTokenMutation,
   useSubmitDomainDiagnosticsMutation,
 } from 'app/gql/generated'
 import { Subscription } from './Subscription'
@@ -13,7 +13,8 @@ export const Diagnostics: React.FC = () => {
     fetchPolicy: 'no-cache',
     ssr: false,
   })
-  const [issue] = useCreateFeedbackTokenMutation()
+
+  const [issue] = useCreateAccessTokenMutation()
   const [submit, result] = useSubmitDomainDiagnosticsMutation()
   const [pending, setPending] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -21,6 +22,7 @@ export const Diagnostics: React.FC = () => {
   const retry = useRef<{ domain: string; token: string } | null>(null)
   const snapshot =
     result.data?.submitDomainDiagnostics ?? initial.data?.domainDiagnostics
+
   const loading = pending || initial.loading
   const error = submitError || (!result.data && initial.error?.message)
   const onRefresh = useCallback(
@@ -38,7 +40,7 @@ export const Diagnostics: React.FC = () => {
         let token: string | undefined
         if (domain.toLowerCase().replace(/\.$/, '') !== 'beget.ru') {
           if (retry.current?.domain !== domain) {
-            token = (await issue()).data?.createChatToken ?? undefined
+            token = (await issue()).data?.createAccessToken ?? undefined
             if (!token) {
               throw new Error('Не удалось получить токен обратной связи.')
             }
@@ -61,6 +63,7 @@ export const Diagnostics: React.FC = () => {
     },
     [issue, submit],
   )
+
   const open = useCallback(() => setSubscription(true), [])
   const close = useCallback(() => setSubscription(false), [])
   return (

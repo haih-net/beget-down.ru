@@ -20,11 +20,13 @@ export const Article: React.FC<
       Обсудить статью с ИИ
     </button>
   )
+
   const { navigation } = useSectionNavigation({
     sections,
     label: 'Разделы статьи',
     action: chatButton,
   })
+
   const index = posts.findIndex((item) => item.path === post.path)
   const previous = posts[index - 1]
   const next = posts[index + 1]

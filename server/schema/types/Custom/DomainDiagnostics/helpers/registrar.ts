@@ -14,6 +14,7 @@ async function readRdap(domain: string): Promise<string> {
     const response = await fetch('https://data.iana.org/rdap/dns.json', {
       signal,
     })
+
     if (!response.ok) {
       throw new Error('Не удалось получить список RDAP-сервисов IANA')
     }
@@ -24,12 +25,14 @@ async function readRdap(domain: string): Promise<string> {
   const base = bootstrap.services
     .find(([zones]) => zones.includes(tld))?.[1]
     .find((url) => url.startsWith('https://'))
+
   if (!base) {
     throw new Error('Для этой зоны IANA не указывает HTTPS-сервис RDAP')
   }
   const response = await fetch(base.replace(/\/$/, '') + '/domain/' + domain, {
     signal,
   })
+
   if (!response.ok) {
     throw new Error('Запрос в реестр RDAP вернул HTTP ' + response.status)
   }
@@ -37,9 +40,11 @@ async function readRdap(domain: string): Promise<string> {
   const registrar = record.entities?.find((entity) =>
     entity.roles?.includes('registrar'),
   )
+
   const name = registrar?.vcardArray?.[1]?.find(
     (field) => field[0] === 'fn',
   )?.[3]
+
   if (typeof name === 'string' && name) {
     return name
   }

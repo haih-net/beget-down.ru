@@ -9,7 +9,7 @@ import {
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import {
-  useCreateFeedbackTokenMutation,
+  useCreateAccessTokenMutation,
   useSubmitFeedbackMutation,
   type SubmitFeedbackMutationVariables,
 } from 'app/gql/generated'
@@ -24,6 +24,7 @@ const schema: yup.ObjectSchema<FormData> = yup.object({
     .max(254)
     .required('Введите email'),
 })
+
 const renderEmail: ControllerProps<FormData, 'contacts'>['render'] = ({
   field,
   fieldState,
@@ -40,18 +41,21 @@ const renderEmail: ControllerProps<FormData, 'contacts'>['render'] = ({
     {fieldState.error && <span role="alert">{fieldState.error.message}</span>}
   </label>
 )
+
 export const Subscription: React.FC<{ domain: string; close: () => void }> = ({
   domain,
   close,
 }) => {
   const dialog = useRef<HTMLDialogElement>(null)
   const token = useRef('')
+  const requestId = useRef(crypto.randomUUID())
   const pending = useRef(false)
   const form = useForm<FormData>({
     defaultValues: { contacts: '' },
     resolver: yupResolver(schema),
   })
-  const [issue] = useCreateFeedbackTokenMutation()
+
+  const [issue] = useCreateAccessTokenMutation()
   const [send, { data }] = useSubmitFeedbackMutation()
   useEffect(() => {
     dialog.current?.showModal()
@@ -63,7 +67,7 @@ export const Subscription: React.FC<{ domain: string; close: () => void }> = ({
     pending.current = true
     try {
       if (!token.current) {
-        token.current = (await issue()).data?.createChatToken || ''
+        token.current = (await issue()).data?.createAccessToken || ''
       }
       if (!token.current) {
         throw new Error('Не удалось открыть обращение.')
@@ -73,10 +77,12 @@ export const Subscription: React.FC<{ domain: string; close: () => void }> = ({
           data: {
             ...values,
             token: token.current,
+            requestId: requestId.current,
             message: 'Подписка на уведомления о сбое Beget. Домен: ' + domain,
           },
         },
       })
+
       if (!result.data?.submitFeedback) {
         throw new Error('Подтверждение сохранения не получено.')
       }
@@ -91,6 +97,7 @@ export const Subscription: React.FC<{ domain: string; close: () => void }> = ({
       pending.current = false
     }
   }
+
   const cancel = useCallback(
     (event: React.SyntheticEvent) => {
       event.preventDefault()
@@ -100,6 +107,7 @@ export const Subscription: React.FC<{ domain: string; close: () => void }> = ({
     },
     [close],
   )
+
   return (
     <FeedbackDialog
       ref={dialog}

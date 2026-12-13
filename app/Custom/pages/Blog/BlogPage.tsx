@@ -8,12 +8,14 @@ const navigationDate = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
   month: 'long',
 })
+
 const navigationTime = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 })
+
 const sections = posts.map((post) => ({
   id: post.id,
   label:
@@ -23,11 +25,13 @@ const sections = posts.map((post) => ({
     ' · ' +
     post.title,
 }))
+
 export const BlogPage: React.FC = () => {
   const { navigation } = useSectionNavigation({
     sections,
     label: 'Хронология записей блога',
   })
+
   return (
     <>
       {navigation}

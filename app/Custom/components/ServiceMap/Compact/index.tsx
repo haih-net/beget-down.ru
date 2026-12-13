@@ -22,6 +22,7 @@ export const Compact: React.FC<CompactProps> = ({
     { id: 'action', title: 'Что делаем', status: 'action', state: action },
     { id: 'result', title: 'Результат', status: 'available', state: result },
   ]
+
   return (
     <CompactStyled aria-label={label} role="list">
       {nodes.map((node, index) => (

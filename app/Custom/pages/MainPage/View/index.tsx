@@ -153,12 +153,14 @@ const press = [
   'Компьютерра',
   'https://www.computerra.ru/372724/krupnyj-sboj-beget-narushil-rabotu-sajtov-i-serverov/',
 ] as const
+
 const kod = ['Код Дурова', observations] as const
 const official = ['Официальное сообщение Beget', report] as const
 const rbc = [
   'РБК — пересказ заявления Beget',
   'https://amp.rbc.ru/rbcnews/technology_and_media/02/11/2026/6ae8876e2273f59e1557a612',
 ] as const
+
 type Entry = readonly [
   minute: number,
   evidence: string,
@@ -334,14 +336,17 @@ const currentAnalysis = [
   'Разбор · 3 ноября 2026, 15:30 МСК',
   analysisPath,
 ] as const
+
 const daytimeSource = [
   'Замер · 3 ноября 2026, 13:28 МСК',
   '/blog/status-november-3-1328',
 ] as const
+
 const support = [
   'Ответы поддержки в публикации Хабра',
   'https://habr.com/ru/news/1102974/',
 ] as const
+
 const newEntries: Record<string, readonly Entry[]> = {
   panel: [
     [
@@ -426,6 +431,7 @@ const newEntries: Record<string, readonly Entry[]> = {
     ],
   ],
 }
+
 const latestPhases: Record<string, Phase> = {
   panel: [currentUpdate, 'down', 'Панель: 502; ограниченный интерфейс обещан'],
   dns: [currentUpdate, 'up', '02.11 · 23:36 — ответы NS подтверждены'],
@@ -436,16 +442,19 @@ const latestPhases: Record<string, Phase> = {
   backups: [currentUpdate, 'reported', 'По Beget, сохранены; выдача закрыта'],
   databases: [currentUpdate, 'down', 'Копии конкретных БД не подтверждены'],
 }
+
 const recoverySource = [
   'Сообщение Beget · 4 ноября, 01:00 МСК',
   recoveryReport,
 ] as const
+
 const recoveryEntry: Entry = [
   recoveryUpdate,
   'Заявление Beget · нового сетевого замера нет',
   'Начат запуск серверов виртуального хостинга и серверов с администрированием Beget. По сообщению компании, первые сайты работают. Каждый сервер проходит ручную проверку, загрузку с загрузочного диска, очистку от вредоносных механизмов и проверку целостности данных; после запуска проверяют сайты. Работы выполняют параллельно.',
   [recoverySource],
 ]
+
 const timeline: readonly ServiceLog[] = [
   ...historicalTimeline.map((log) => ({
     ...log,
@@ -548,10 +557,12 @@ const timeline: readonly ServiceLog[] = [
     ],
   },
 ]
+
 const backupSource = [
   'Beget · 5 ноября, 15:22 МСК · №579',
   backupReport,
 ] as const
+
 const backupEntries: Record<string, string> = {
   panel:
     'Приоритет — доступ к бэкапам и управлению доменами. Панель синхронизируют с копиями; ориентир доступа к ним — 5 дней от публикации, до 10 ноября, 15:22 МСК. О доступности Beget сообщит отдельно. Это не подтверждение восстановления API.',
@@ -568,6 +579,7 @@ const backupEntries: Record<string, string> = {
   domains:
     'В панели приоритет отдан доступу к бэкапам и управлению доменами. О доступности Beget сообщит отдельно; новых условий работы отдельного редактора DNS в сообщении нет.',
 }
+
 const backupPhases: Record<string, Phase> = {
   panel: [
     backupUpdate,
@@ -593,6 +605,7 @@ const backupPhases: Record<string, Phase> = {
     'Скачать копии пока нельзя — наблюдение автора',
   ],
 }
+
 const updatedTimeline: readonly ServiceLog[] = timeline.map((log) => ({
   ...log,
   phases: [
@@ -615,6 +628,7 @@ const updatedTimeline: readonly ServiceLog[] = timeline.map((log) => ({
       : []),
   ],
 }))
+
 const displayTimeline: readonly ServiceLog[] = updatedTimeline.flatMap((log) =>
   log.id === 'dns-management' || log.id === 'dedicated-managed'
     ? []
@@ -629,12 +643,14 @@ const displayTimeline: readonly ServiceLog[] = updatedTimeline.flatMap((log) =>
           ]
         : [log],
 )
+
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
 })
+
 function observationDate(minute: number): Date {
   return new Date(incidentMidnight + minute * 60000)
 }
@@ -747,12 +763,14 @@ const IncidentChart: React.FC = () => {
           Math.floor((Date.now() - incidentMidnight) / 60000),
         ),
       )
+
     update()
     const timer = window.setInterval(update, 60000)
     return () => window.clearInterval(timer)
   }, [])
   const chartPosition = (minute: number): string =>
     ((minute - chartStart) / (chartEnd - chartStart)) * 100 + '%'
+
   const endLabel = new Intl.DateTimeFormat('ru-RU', {
     timeZone: 'Europe/Moscow',
     day: '2-digit',
@@ -760,6 +778,7 @@ const IncidentChart: React.FC = () => {
     hour: '2-digit',
     minute: '2-digit',
   }).format(observationDate(chartEnd))
+
   return (
     <figure>
       <figcaption>
@@ -790,6 +809,7 @@ const IncidentChart: React.FC = () => {
                 time +
                 ' · ' +
                 (state === 'down' ? 'доступность не подтверждена' : description)
+
               return (
                 <span
                   key={start}

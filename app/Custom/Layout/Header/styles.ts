@@ -1,62 +1,62 @@
 import { styled } from '@linaria/react'
 import { theme } from '../../theme'
 
-export const HeaderStyled = styled.header`
-  position: sticky;
-  top: 0;
-  z-index: 300;
+export const HeaderInnerStyled = styled.div`
+  max-width: 1328px;
+  margin: auto;
+  min-height: 80px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  > a {
+    color: ${theme.colors.foreground};
+  }
+
+  @media (min-width: ${theme.breakpoints.xs}px) {
+    padding: 16px 24px;
+    gap: 20px;
+  }
+
+  @media (min-width: ${theme.breakpoints.lg}px) {
+    min-height: 96px;
+    padding: 18px 40px;
+  }
+`
+
+export const HeaderNavStyled = styled.nav`
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 20px 24px 28px;
   background: ${theme.backgrounds.page};
+  box-shadow: 0 16px 24px #182e2012;
   border-bottom: 1px solid ${theme.colors.border};
-  .header-inner {
-    max-width: 1328px;
-    margin: auto;
-    min-height: 80px;
-    padding: 16px;
+  align-items: stretch;
+  gap: 6px;
+  font-size: 14px;
+
+  @media (min-width: ${theme.breakpoints.lg}px) {
     display: flex;
+    position: static;
+    margin-left: auto;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border-bottom: 0;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-
-    @media (min-width: ${theme.breakpoints.xs}px) {
-      padding: 16px 24px;
-      gap: 20px;
-    }
-
-    @media (min-width: ${theme.breakpoints.lg}px) {
-      min-height: 96px;
-      padding: 18px 40px;
-    }
+    gap: 20px;
   }
-  #main-navigation {
-    display: none;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    padding: 20px 24px 28px;
-    background: ${theme.backgrounds.page};
-    box-shadow: 0 16px 24px #182e2012;
-    border-bottom: 1px solid ${theme.colors.border};
-    align-items: stretch;
-    gap: 6px;
-    font-size: 14px;
 
-    @media (min-width: ${theme.breakpoints.lg}px) {
-      display: flex;
-      position: static;
-      padding: 0;
-      background: transparent;
-      box-shadow: none;
-      border-bottom: 0;
-      align-items: center;
-      gap: 20px;
-    }
-
-    @media (min-width: ${theme.breakpoints.md}px) {
-      gap: 20px;
-    }
+  @media (min-width: ${theme.breakpoints.md}px) {
+    gap: 20px;
   }
-  #main-navigation[data-open='true'] {
+
+  &[data-open='true'] {
     display: flex;
     flex-direction: column;
 
@@ -64,17 +64,29 @@ export const HeaderStyled = styled.header`
       flex-direction: row;
     }
   }
-  #main-navigation a {
+
+  & a {
+    color: ${theme.colors.foreground};
     padding: 12px 0;
 
     @media (min-width: ${theme.breakpoints.lg}px) {
       padding: 10px 0;
     }
   }
-  #main-navigation a[aria-current='page'] {
+
+  & a[aria-current='page'] {
     text-decoration: underline;
     text-underline-offset: 6px;
   }
+`
+
+export const HeaderStyled = styled.header`
+  position: sticky;
+  top: 0;
+  z-index: 300;
+  background: ${theme.backgrounds.page};
+  border-bottom: 1px solid ${theme.colors.border};
+
   .ai-button {
     margin-top: 10px;
     justify-content: center;
@@ -89,6 +101,7 @@ export const HeaderStyled = styled.header`
       margin-left: 12px;
     }
   }
+
   .menu-toggle {
     display: flex;
     background: transparent;
@@ -121,14 +134,17 @@ export const HeaderStyled = styled.header`
     text-decoration: none;
     cursor: pointer;
   }
+
   .feedback-button:hover,
   .signin-link:hover {
     background: #eef1e9;
   }
+
   .account-menu {
     position: relative;
     min-width: 0;
   }
+
   .account-menu summary {
     display: flex;
     align-items: center;
@@ -139,13 +155,16 @@ export const HeaderStyled = styled.header`
     font-weight: 700;
     list-style: none;
   }
+
   .account-menu summary::-webkit-details-marker {
     display: none;
   }
+
   .account-menu summary:hover,
   .account-menu[open] summary {
     background: #eef1e9;
   }
+
   .account-avatar {
     width: 32px;
     height: 32px;
@@ -155,12 +174,14 @@ export const HeaderStyled = styled.header`
     background: #e4eadf;
     flex-shrink: 0;
   }
+
   .account-name {
     max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
   .account-dropdown {
     padding: 10px;
     margin-top: 8px;
@@ -169,17 +190,20 @@ export const HeaderStyled = styled.header`
     background: white;
     box-shadow: 0 12px 32px #1d30251a;
     min-width: 220px;
+
     @media (min-width: ${theme.breakpoints.lg}px) {
       position: absolute;
       right: 0;
       top: 100%;
     }
   }
+
   .account-dropdown p {
     margin: 4px 12px 8px;
     color: ${theme.colors.text.secondary};
     font-size: 12px;
   }
+
   .account-dropdown a,
   .account-dropdown button {
     display: flex;
@@ -192,9 +216,11 @@ export const HeaderStyled = styled.header`
     text-decoration: none;
     color: ${theme.colors.text.primary};
   }
+
   .account-dropdown a:hover {
     background: #eef1e9;
   }
+
   .account-dropdown button {
     margin-top: 4px;
     border-top: 1px solid ${theme.colors.border};

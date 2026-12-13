@@ -1,6 +1,6 @@
 import type * as React from 'react'
 import { Link } from 'react-router'
-import { useAppContext } from '../../hooks/useAppContext'
+import { useAppContext } from '../../components/AppContext'
 import { useOpenChatWithMessage } from '../../components/Chat/hooks/useOpenChatWithMessage'
 import { ProjectPrice } from '../../components/ProjectPrice'
 import { contact } from './data'

@@ -16,6 +16,7 @@ export const MainPage: React.FC = () => {
     sections: homeSections,
     label: 'Разделы главной',
   })
+
   return (
     <>
       {navigation}

@@ -28,6 +28,7 @@ export async function readRegistry(domain: string): Promise<string> {
       () => socket.destroy(new Error('WHOIS: тайм-аут')),
       4500,
     )
+
     let body = ''
     socket.setEncoding('utf8')
     socket.on('connect', () => socket.end(domain + '\r\n'))
@@ -55,12 +56,14 @@ export async function probeNameserver(
   const lookup = dnsResolver()
   const isPublic = (ip: string): boolean =>
     ipaddr.isValid(ip) && ipaddr.parse(ip).range() === 'unicast'
+
   let address = glue.find(isPublic)
   if (!address) {
     const results = await Promise.allSettled([
       lookup.resolve4(host),
       lookup.resolve6(host),
     ])
+
     address = results
       .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
       .find(isPublic)
@@ -78,6 +81,7 @@ export async function probeNameserver(
         type === 'A'
           ? await resolver.resolve4(domain, { ttl: true })
           : await resolver.resolve6(domain, { ttl: true })
+
       if (!records.length) {
         return type + ' отсутствует в ответе'
       }
@@ -95,6 +99,7 @@ export async function probeNameserver(
       throw error
     }
   }
+
   return (
     address +
     ' · ' +
@@ -119,6 +124,7 @@ export async function probeEndpoint(url: string): Promise<string> {
     redirect: 'manual',
     signal: AbortSignal.timeout(4500),
   })
+
   return (
     url +
     ' · HTTP ' +

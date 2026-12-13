@@ -1,4 +1,5 @@
 import type { Request } from 'express'
+import { randomUUID } from 'node:crypto'
 import { feedback } from '../../../ChatMessage/helpers/feedback'
 import { getDomain } from 'tldts'
 import { registrarInfo } from './registrar'
@@ -68,6 +69,7 @@ async function domainChecks(domain: string): Promise<Probe[]> {
       throw new Error('Не удалось найти обслуживающие NS')
     }),
   ])
+
   const checks = [registry, dns]
   if (!hosts.length && domain === registered) {
     hosts = [...glue.keys()]
@@ -113,6 +115,7 @@ export async function diagnoseDomain(
         probeEndpoint('https://api.beget.com/api/dns/getData'),
       ),
     ])
+
     const result: Snapshot = {
       domain,
       checkedAt: new Date().toISOString(),
@@ -134,6 +137,7 @@ export async function diagnoseDomain(
         },
       ],
     }
+
     const oldest = cache.keys().next().value
     if (cache.size >= 256 && oldest) {
       cache.delete(oldest)
@@ -141,6 +145,7 @@ export async function diagnoseDomain(
     cache.set(domain, result)
     return result
   }
+
   const task = run().finally(() => pending.delete(domain))
   pending.set(domain, task)
   return task
@@ -156,7 +161,7 @@ export async function submitDomainDiagnostics(
     if (!token) {
       throw new Error('Не удалось получить токен обратной связи.')
     }
-    await feedback.submit({ token, domain }, req)
+    await feedback.submit({ token, domain, requestId: randomUUID() }, req)
   }
   return diagnoseDomain(domain, true)
 }
